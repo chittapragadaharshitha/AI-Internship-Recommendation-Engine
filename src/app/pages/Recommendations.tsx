@@ -13,25 +13,27 @@ import {
   RefreshCw,
   Hash,
   ExternalLink,
+  Loader2,
 } from "lucide-react";
-import { internships } from "../data/internships";
-import { getRecommendations, CandidateProfile } from "../utils/recommendation";
 import { Internship } from "../data/internships";
-import { projectId, publicAnonKey } from "/utils/supabase/info";
-import { toast } from "sonner";
 
-interface ExtendedProfile extends CandidateProfile {
+interface ExtendedProfile {
   name: string;
   email: string;
+  education: string;
+  skills: string[];
+  sectorInterest: string;
+  location: string;
 }
 
 export function Recommendations() {
   const navigate = useNavigate();
   const [profile, setProfile] = useState<ExtendedProfile | null>(null);
   const [recommendations, setRecommendations] = useState<Internship[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    // Get profile from sessionStorage
     const storedProfile = sessionStorage.getItem("candidateProfile");
 
     if (!storedProfile) {
@@ -42,13 +44,54 @@ export function Recommendations() {
     const candidateProfile = JSON.parse(storedProfile);
     setProfile(candidateProfile);
 
-    // Get recommendations
-    const matches = getRecommendations(candidateProfile, internships);
-    setRecommendations(matches);
+    // Fetch recommendations from Python backend
+    fetch("/api/recommendations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(candidateProfile),
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error("Failed to get recommendations");
+        return res.json();
+      })
+      .then((data) => {
+        setRecommendations(data.recommendations);
+        setLoading(false);
+      })
+      .catch((err) => {
+        setError(err.message);
+        setLoading(false);
+      });
   }, [navigate]);
 
   if (!profile) {
     return null;
+  }
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-b from-blue-50 to-white flex items-center justify-center">
+        <div className="text-center">
+          <Loader2 className="w-10 h-10 text-blue-600 animate-spin mx-auto mb-4" />
+          <p className="text-lg text-gray-700 font-medium">Finding best matches for you...</p>
+          <p className="text-sm text-gray-500 mt-1">Our AI engine is analyzing your profile</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-gradient-to-b from-blue-50 to-white flex items-center justify-center px-4">
+        <div className="text-center bg-white p-8 rounded-lg shadow-md max-w-md">
+          <p className="text-red-600 font-medium mb-2">Something went wrong</p>
+          <p className="text-sm text-gray-600 mb-4">{error}</p>
+          <Button onClick={() => window.location.reload()} className="bg-blue-600 hover:bg-blue-700 text-white">
+            Try Again
+          </Button>
+        </div>
+      </div>
+    );
   }
 
   const handleRetake = () => {
